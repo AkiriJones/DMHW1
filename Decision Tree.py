@@ -3,11 +3,10 @@ import numpy as np
 import sys
 
 class DecisionNode:
-    def __init__(self,attribute=None,prediction=None,left=None,right=None):
+    def __init__(self,attribute=None,prediction=None,children=None):
         self.attribute = attribute      # Feature that was split
         self.prediction = prediction    # What to predict if leaf
-        self.left = left                # Child node for No
-        self.right = right              # Child node for Yes
+        self.children = children or {}            # Child node list
 
 
 
@@ -18,7 +17,9 @@ def binarization(plug):
         for value in unique_values:
             col_name = nominal_val + "_" + value
             plug[col_name] = (plug[nominal_val] == value).astype(int)
-        plug.drop(columns=[nominal_val])
+        plug.drop(columns=[nominal_val], inplace=True)
+    if 'cb_person_default_on_file' in plug.columns:
+        plug['cb_person_default_on_file'] = plug['cb_person_default_on_file'].map({'Y': 1, 'N': 0})
 
 def discretization(plug):
     credit_risk_continous = ['person_age','person_income','person_emp_length'
@@ -37,26 +38,29 @@ def discretization(plug):
             original_idx = sorted_data.index[i]
             discrete_col[original_idx] = bin_label
         plug[col_name] = discrete_col
+        plug.drop(columns=[cont_val], inplace=True)
         # print(plug[[cont_val,col_name]].head())
 
 
 def build_tree(plug):
     if len(plug['loan_status'].unique()) == 1:
         return DecisionNode(prediction=plug['loan_status'].iloc[0])
-    if len(plug) < 5:
+    if len(plug) < 5: # Return majority if fragmentation occurs
         majority_class = plug['loan_status'].mode()[0]
         return DecisionNode(prediction=majority_class)
     best_attr = find_best_split(plug)
-    print(best_attr)
-
-    curr_node = DecisionNode(attribute=best_attr)
+    # print(best_attr)
 
     if best_attr is None:
         return DecisionNode(prediction=plug['loan_status'].mode()[0])
 
-    curr_node.right = build_tree(plug[plug[best_attr]] == 0)
-    curr_node.left = build_tree(plug[plug[best_attr] == 1])
-
+    curr_node = DecisionNode(attribute=best_attr)
+    unique_values = plug[best_attr].unique()
+    for val in unique_values:
+        if not pd.isna(val):
+            subset = plug[plug[best_attr] == val]
+            if not len(subset) == 0:
+                curr_node.children[val] = build_tree(subset)
     return curr_node
 
 def find_best_split(plug):
@@ -74,19 +78,19 @@ def find_best_split(plug):
                 best_attr = attr
     return best_attr
 
-def get_gain(plug,attr):
-    valid_data = plug[attr].dropna() #Drop NaN values
+def get_gain(plug,attr,target='loan_status'):
+    valid_data = plug[plug[attr].notna()] #Drop NaN values
     if len(valid_data) == 0:
         return 0.0
 
-    parent_gini = get_gini(valid_data['loan_status'])
+    parent_gini = get_gini(valid_data[target])
 
     total_rows = len(valid_data) # total child gini
     weighted_child_gini = 0
 
-    groups = valid_data.groupby('loan_status') # Group by attr values
-    for group in groups:
-        child_gini = get_gini(group['loan_status']) # get child_node's gini
+    groups = valid_data.groupby(attr) # Group by attr values
+    for value, group in groups:
+        child_gini = get_gini(group[target]) # get child_node's gini
         weight = len(group)/total_rows # child_size / total_size
         weighted_child_gini += weight * child_gini
 
@@ -107,11 +111,25 @@ def get_gini(target):
 
     return 1 - sum_probs
 
+
+def print_tree(tree, stage = 0):
+    indent = "   " * stage
+    if tree.prediction is not None:
+        print(f"{indent}PREDICT: {tree.prediction}")
+        return
+
+    print(f"{indent}[{tree.attribute} ?]")
+
+    for value, child_node in tree.children.items():
+        print(f"{indent}  --> If {value}:")
+        print_tree(child_node, stage + 1)
+
 def main():
     plug = pd.read_csv("credit_risk_dataset.csv") # Read in the dataset
     binarization(plug)
     discretization(plug)
-    build_tree(plug)
+    tree = build_tree(plug)
+    print_tree(tree)
     # print(plug.head())
 
 if __name__ == "__main__":

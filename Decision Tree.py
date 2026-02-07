@@ -1,6 +1,6 @@
+import random
+
 import pandas as pd
-import numpy as np
-import sys
 
 class DecisionNode:
     def __init__(self,attribute=None,prediction=None,children=None):
@@ -124,12 +124,85 @@ def print_tree(tree, stage = 0):
         print(f"{indent}  --> If {value}:")
         print_tree(child_node, stage + 1)
 
+def predict(node,data):
+    #If we're at a leaf node, return prediction
+    if node.prediction is not None:
+        return node.prediction
+    # get val for
+    val = data[node.attribute]
+
+    if val in node.children:
+        return predict(node.children[val],data)
+    else:
+        return 0
+
+def random_model_evaluation(plug):
+    #Get class probability
+    total_default = plug['loan_status'].sum()
+    total = len(plug)
+    p_of_default = total_default / total
+
+    TP, FP, FN, TN = 0, 0, 0, 0
+    print(f"\n --- Random Model Evaluation (Weighted p= {p_of_default:.2f}) ---")
+
+    for index,row in plug.iterrows():
+        actual = row['loan_status']
+        prediction = 1 if random.random() < p_of_default else 0
+        if prediction == 1 and actual == 1:
+            TP += 1
+        elif prediction == 0 and actual == 0:
+            TN += 1
+        elif prediction == 1 and actual == 0:
+            FP += 1
+        elif prediction == 0 and actual == 1:
+            FN += 1
+    precision = TP / (TP + FP)
+    recall = TP / (TP + FN)
+    f1 = 2 * (precision * recall) / (precision + recall)
+    print("\n--- Model Performance ---")
+    print(f"Confusion Matrix: [TP: {TP}, FP: {FP}, TN: {TN}, FN: {FN}]")
+    print(f"Precision: {precision:.4f}")
+    print(f"Recall:    {recall:.4f}")
+    print(f"F1 Score:  {f1:.4f}")
+
+def evaluate_performance(tree,plug):
+    TP = 0
+    TN = 0
+    FP = 0
+    FN = 0
+
+    for index, row in plug.iterrows():
+        actual = row['loan_status']
+        prediction = predict(tree,row)
+
+        if prediction == 1 and actual == 1:
+            TP += 1
+        elif prediction == 0 and actual == 0:
+            TN += 1
+        elif prediction == 1 and actual == 0:
+            FP += 1
+        elif prediction == 0 and actual == 1:
+            FN += 1
+    precision = TP/(TP + FP)
+    recall = TP/(TP + FN)
+    f1 = 2*(precision*recall)/(precision+recall)
+    print("\n--- Model Performance ---")
+    print(f"Confusion Matrix: [TP: {TP}, FP: {FP}, TN: {TN}, FN: {FN}]")
+    print(f"Precision: {precision:.4f}")
+    print(f"Recall:    {recall:.4f}")
+    print(f"F1 Score:  {f1:.4f}")
+
+    return precision, recall, f1
+
+
 def main():
     plug = pd.read_csv("credit_risk_dataset.csv") # Read in the dataset
     binarization(plug)
     discretization(plug)
     tree = build_tree(plug)
-    print_tree(tree)
+    evaluate_performance(tree,plug)
+    random_model_evaluation(plug)
+    # print_tree(tree)
     # print(plug.head())
 
 if __name__ == "__main__":

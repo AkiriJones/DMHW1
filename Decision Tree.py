@@ -17,8 +17,8 @@ def binarization(plug):
         for value in unique_values:
             col_name = nominal_val + "_" + value
             plug[col_name] = (plug[nominal_val] == value).astype(int)
-        plug.drop(columns=[nominal_val], inplace=True)
-    if 'cb_person_default_on_file' in plug.columns:
+        plug.drop(columns=[nominal_val], inplace=True) # Drops the col now that the binarized one is in df
+    if 'cb_person_default_on_file' in plug.columns: # Handles "Y" and "N" attribute
         plug['cb_person_default_on_file'] = plug['cb_person_default_on_file'].map({'Y': 1, 'N': 0})
 
 def discretization(plug):
